@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Задачи</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f2f2f2;
+      padding: 24px;
+      color: #222;
+    }
+
+    .todo-box {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      width: 460px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .add-btn {
+      border: none;
+      background: none;
+      font-size: 15px;
+      cursor: pointer;
+      color: #444;
+    }
+
+    .add-btn:hover {
+      color: #2563eb;
+    }
+
+    .list {
+      list-style: none;
+      max-height: 65vh;
+      overflow-y: auto;
+    }
+
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 6px;
+    }
+
+    .item:nth-child(even) {
+      background: #f8f9fa;
+    }
+
+    .item.done .text {
+      color: #9ca3af;
+      text-decoration: line-through;
+    }
+
+    .text {
+      flex: 1;
+      font-size: 15px;
+      word-break: break-word;
+    }
+
+    .actions button {
+      border: none;
+      background: none;
+      cursor: pointer;
+      opacity: 0.55;
+      font-size: 14px;
+      margin-left: 4px;
+    }
+
+    .actions button:hover {
+      opacity: 1;
+    }
+
+    /* Модалка справа */
+    .modal {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      width: 400px;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      padding: 24px;
+    }
+
+    .modal[hidden] {
+      display: none;
+    }
+
+    .modal h2 {
+      font-size: 18px;
+      margin-bottom: 16px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      color: #6b7280;
+      margin-bottom: 6px;
+    }
+
+    .input-text {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    .input-text:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      margin-bottom: 20px;
+      cursor: pointer;
+    }
+
+    .modal-btns {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      border-radius: 20px;
+      padding: 9px 20px;
+      font-size: 14px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .btn-primary {
+      background: #3b82f6;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #2563eb;
+    }
+
+    .btn-secondary {
+      background: #fff;
+      border-color: #d1d5db;
+    }
+
+    .btn-secondary:hover {
+      background: #f3f4f6;
+    }
+  </style>
+</head>
+<body>
+
+<div class="todo-box">
+  <div class="header">
+    <h1>Список задач</h1>
+    <button class="add-btn" id="addBtn">➕ Добавить</button>
+  </div>
+  <ul class="list" id="list"></ul>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <h2 id="modalTitle">Новая задача</h2>
+  <label class="field-label" for="taskInput">Описание</label>
+  <input class="input-text" id="taskInput" placeholder="Что нужно сделать?">
+
+  <label class="checkbox-row">
+    <input type="checkbox" id="prioCheck">
+    <span>Высокий приоритет ⚡</span>
+  </label>
+
+  <div class="modal-btns">
+    <button class="btn btn-primary" id="saveBtn">Сохранить</button>
+    <button class="btn btn-secondary" id="cancelBtn">Отмена</button>
+  </div>
+</div>
+
+<script>
+  let tasks = [
+    { id: 1, title: 'Задача 1', priority: true, done: false },
+    { id: 2, title: 'Задача 2', priority: true, done: true },
+    { id: 4, title: 'Задача 4', priority: false, done: false },
+    { id: 6, title: 'Задача 6', priority: false, done: true },
+    { id: 9, title: 'Задача 9', priority: false, done: true },
+    { id: 10, title: 'Задача 10', priority: true, done: false },
+  ];
+
+  let currentEditId = null;
+
+  const list = document.getElementById('list');
+  const modal = document.getElementById('modal');
+  const modalTitle = document.getElementById('modalTitle');
+  const taskInput = document.getElementById('taskInput');
+  const prioCheck = document.getElementById('prioCheck');
+
+  // Защита от тегов при вставке в шаблон
+  const escapeHtml = (str) => str.replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+
+  function render() {
+    list.innerHTML = tasks.map(t => `
+      <li class="item ${t.done ? 'done' : ''}" data-id="${t.id}">
+        <input type="checkbox" class="js-toggle" ${t.done ? 'checked' : ''}>
+        ${t.priority ? '<span title="Высокий приоритет">⚡</span>' : ''}
+        <span class="text">${escapeHtml(t.title)}</span>
+        <div class="actions">
+          <button class="js-edit" title="Редактировать">✏️</button>
+          <button class="js-del" title="Удалить">🗑️</button>
+        </div>
+      </li>
+    `).join('');
+  }
+
+  function openModal(task = null) {
+    currentEditId = task ? task.id : null;
+    modalTitle.textContent = task ? 'Редактирование' : 'Новая задача';
+    taskInput.value = task ? task.title : '';
+    prioCheck.checked = task ? task.priority : false;
+
+    modal.hidden = false;
+    taskInput.focus();
+  }
+
+  function closeModal() {
+    modal.hidden = true;
+    currentEditId = null;
+  }
+
+  function saveTask() {
+    const title = taskInput.value.trim();
+    if (!title) return;
+
+    if (currentEditId) {
+      const task = tasks.find(t => t.id === currentEditId);
+      if (task) {
+        task.title = title;
+        task.priority = prioCheck.checked;
+      }
+    } else {
+      tasks.push({
+        id: Date.now(),
+        title,
+        priority: prioCheck.checked,
+        done: false
+      });
+    }
+
+    closeModal();
+    render();
+  }
+
+  // Делегирование кликов по списку
+  list.addEventListener('click', (e) => {
+    const item = e.target.closest('.item');
+    if (!item) return;
+
+    const id = Number(item.dataset.id);
+
+    if (e.target.classList.contains('js-toggle')) {
+      const task = tasks.find(t => t.id === id);
+      if (task) task.done = e.target.checked;
+      render();
+    }
+
+    if (e.target.classList.contains('js-edit')) {
+      const task = tasks.find(t => t.id === id);
+      if (task) openModal(task);
+    }
+
+    if (e.target.classList.contains('js-del')) {
+      tasks = tasks.filter(t => t.id !== id);
+      render();
+    }
+  });
+
+  document.getElementById('addBtn').addEventListener('click', () => openModal());
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+  document.getElementById('saveBtn').addEventListener('click', saveTask);
+
+  // Сохранение по Enter и закрытие по Escape
+  taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveTask();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.hidden) closeModal();
+  });
+
+  render();
+</script>
+</body>
+</html>

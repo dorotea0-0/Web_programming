@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Сапёр</title>
+    <style>
+        body {
+            font-family: monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            background: #fff;
+            color: #000;
+        }
+        .info {
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(12, 30px);
+            grid-template-rows: repeat(12, 30px);
+            border: 1px solid #000;
+        }
+        .cell {
+            width: 30px;
+            height: 30px;
+            border: 1px solid #999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            cursor: pointer;
+            background: #ddd;
+        }
+        .cell.revealed {
+            background: #fff;
+            border: 1px solid #ccc;
+        }
+        .cell.flagged {
+            color: red;
+            font-weight: bold;
+        }
+        .cell.cursor {
+            outline: 2px solid #000;
+            z-index: 1;
+        }
+        .cell.mine-exploded {
+            background: #000;
+            color: #fff;
+        }
+        .n1 { color: blue; }
+        .n2 { color: green; }
+        .n3 { color: red; }
+        .n4 { color: darkblue; }
+        .n5 { color: brown; }
+
+        #message {
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            display: none;
+        }
+        #restart-btn {
+            margin-top: 10px;
+            padding: 8px 20px;
+            font-family: monospace;
+            font-size: 14px;
+            background: #fff;
+            border: 2px solid #000;
+            cursor: pointer;
+        }
+        #restart-btn:hover {
+            background: #000;
+            color: #fff;
+        }
+        .controls {
+            margin-top: 20px;
+            font-size: 12px;
+            color: #555;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <h2>САПЁР</h2>
+    <div class="info">
+        Мины: <span id="mine-count">20</span> | Ходы: <span id="move-count">0</span>
+    </div>
+    <div id="grid"></div>
+    <div id="message"></div>
+    <button id="restart-btn" onclick="init()">Начать заново</button>
+    <div class="controls">
+        Стрелки: курсор | Пробел/Enter: открыть | Ctrl+Пробел: флаг<br>
+        ЛКМ: открыть | ПКМ: флаг
+    </div>
+
+    <script>
+        const SIZE = 12;
+        const MINES = 20;
+
+        let grid = [];
+        let minesPlaced = 0;
+        let gameOver = 0;
+        let moves = 0;
+        let flags = 0;
+        let cursorX = 5;
+        let cursorY = 5;
+
+        function init() {
+            grid = [];
+            minesPlaced = 0;
+            gameOver = 0;
+            moves = 0;
+            flags = 0;
+            cursorX = 5;
+            cursorY = 5;
+
+            document.getElementById('message').style.display = 'none';
+            updateInfo();
+
+            for (let y = 0; y < SIZE; y++) {
+                grid[y] = [];
+                for (let x = 0; x < SIZE; x++) {
+                    grid[y][x] = { mine: 0, revealed: 0, flagged: 0, adjacent: 0 };
+                }
+            }
+            render();
+            updateCursor();
+        }
+
+        function render() {
+            const container = document.getElementById('grid');
+            container.innerHTML = '';
+            for (let y = 0; y < SIZE; y++) {
+                for (let x = 0; x < SIZE; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.x = x;
+                    cell.dataset.y = y;
+                    cell.addEventListener('click', () => leftClick(x, y));
+                    cell.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        rightClick(x, y);
+                    });
+                    container.appendChild(cell);
+                }
+            }
+        }
+
+        function getEl(x, y) {
+            return document.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`);
+        }
+
+        function updateCursor() {
+            document.querySelectorAll('.cell.cursor').forEach(c => c.classList.remove('cursor'));
+            const el = getEl(cursorX, cursorY);
+            if (el) el.classList.add('cursor');
+        }
+
+        function placeMines(safeX, safeY) {
+            let placed = 0;
+            const isSafe = (x, y) => (Math.abs(x - safeX) <= 1 && Math.abs(y - safeY) <= 1) ? 1 : 0;
+
+            while (placed < MINES) {
+                const x = Math.floor(Math.random() * SIZE);
+                const y = Math.floor(Math.random() * SIZE);
+                if (grid[y][x].mine === 0 && isSafe(x, y) === 0) {
+                    grid[y][x].mine = 1;
+                    placed++;
+                }
+            }
+
+            for (let y = 0; y < SIZE; y++) {
+                for (let x = 0; x < SIZE; x++) {
+                    if (grid[y][x].mine === 0) {
+                        grid[y][x].adjacent = countMines(x, y);
+                    }
+                }
+            }
+            minesPlaced = 1;
+        }
+
+        function countMines(x, y) {
+            let count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const nx = x + dx, ny = y + dy;
+                    if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
+                        if (grid[ny][nx].mine === 1) count++;
+                    }
+                }
+            }
+            return count;
+        }
+
+        function leftClick(x, y) {
+            if (gameOver === 1) return;
+            const cell = grid[y][x];
+            if (cell.revealed === 1 || cell.flagged === 1) return;
+
+            if (minesPlaced === 0) placeMines(x, y);
+
+            moves++;
+
+            if (cell.mine === 1) {
+                revealAllMines();
+                getEl(x, y).classList.add('mine-exploded');
+                getEl(x, y).textContent = '*';
+                endGame(0);
+                return;
+            }
+
+            reveal(x, y);
+            updateInfo();
+            checkWin();
+        }
+
+        function rightClick(x, y) {
+            if (gameOver === 1) return;
+            const cell = grid[y][x];
+            if (cell.revealed === 1) return;
+
+            cell.flagged = cell.flagged === 1 ? 0 : 1;
+            flags += cell.flagged === 1 ? 1 : -1;
+
+            const el = getEl(x, y);
+            if (cell.flagged === 1) {
+                el.classList.add('flagged');
+                el.textContent = 'F';
+            } else {
+                el.classList.remove('flagged');
+                el.textContent = '';
+            }
+            updateInfo();
+        }
+
+        function reveal(x, y) {
+            if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return;
+            const cell = grid[y][x];
+            if (cell.revealed === 1 || cell.flagged === 1 || cell.mine === 1) return;
+
+            cell.revealed = 1;
+            const el = getEl(x, y);
+            el.classList.add('revealed');
+
+            if (cell.adjacent > 0) {
+                el.textContent = cell.adjacent;
+                el.classList.add('n' + cell.adjacent);
+            } else {
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (dx === 0 && dy === 0) continue;
+                        reveal(x + dx, y + dy);
+                    }
+                }
+            }
+        }
+
+        function revealAllMines() {
+            for (let y = 0; y < SIZE; y++) {
+                for (let x = 0; x < SIZE; x++) {
+                    if (grid[y][x].mine === 1) {
+                        const el = getEl(x, y);
+                        el.classList.add('revealed');
+                        el.textContent = '*';
+                    }
+                }
+            }
+        }
+
+        function checkWin() {
+            let revealed = 0;
+            for (let y = 0; y < SIZE; y++) {
+                for (let x = 0; x < SIZE; x++) {
+                    if (grid[y][x].revealed === 1 && grid[y][x].mine === 0) {
+                        revealed++;
+                    }
+                }
+            }
+            if (revealed === SIZE * SIZE - MINES) {
+                endGame(1);
+            }
+        }
+
+        function endGame(won) {
+            gameOver = 1;
+            const msg = document.getElementById('message');
+            msg.style.display = 'block';
+            msg.textContent = won === 1 ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ';
+            msg.style.color = won === 1 ? 'green' : 'red';
+        }
+
+        function updateInfo() {
+            document.getElementById('mine-count').textContent = MINES - flags;
+            document.getElementById('move-count').textContent = moves;
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (gameOver === 1) return;
+            let handled = 1;
+
+            if (e.key === 'ArrowUp') cursorY = Math.max(0, cursorY - 1);
+            else if (e.key === 'ArrowDown') cursorY = Math.min(SIZE - 1, cursorY + 1);
+            else if (e.key === 'ArrowLeft') cursorX = Math.max(0, cursorX - 1);
+            else if (e.key === 'ArrowRight') cursorX = Math.min(SIZE - 1, cursorX + 1);
+            else if (e.key === 'Enter' || e.key === ' ') {
+                if (e.ctrlKey) rightClick(cursorX, cursorY);
+                else leftClick(cursorX, cursorY);
+                e.preventDefault();
+            } else {
+                handled = 0;
+            }
+
+            if (handled === 1) updateCursor();
+        });
+
+        init();
+    </script>
+</body>
+</html>

@@ -108,6 +108,63 @@
         let cursorX = 5;
         let cursorY = 5;
 
+        // Отправка пользовательских событий
+        function dispatchMineEvent(type, detail = {}) {
+            const event = new CustomEvent(type, { detail: detail });
+            document.dispatchEvent(event);
+        }
+
+        // mine.start - первый ход на чистом поле
+        document.addEventListener('mine.start', (e) => {
+            const { x, y } = e.detail;
+            placeMines(x, y);
+        });
+
+        // mine.step - очередной ход, координаты в detail
+        document.addEventListener('mine.step', (e) => {
+            const { x, y } = e.detail;
+            const cell = grid[y][x];
+
+            if (cell.mine === 1) {
+                revealAllMines();
+                getEl(x, y).classList.add('mine-exploded');
+                getEl(x, y).textContent = '*';
+                dispatchMineEvent('mine.end', { result: 0 });
+                return;
+            }
+
+            reveal(x, y);
+            updateInfo();
+            checkWin();
+        });
+
+        // mine.flag - пометка/снятие флага
+        document.addEventListener('mine.flag', (e) => {
+            const { x, y, flagged } = e.detail;
+            grid[y][x].flagged = flagged;
+            flags += flagged === 1 ? 1 : -1;
+
+            const el = getEl(x, y);
+            if (flagged === 1) {
+                el.classList.add('flagged');
+                el.textContent = 'F';
+            } else {
+                el.classList.remove('flagged');
+                el.textContent = '';
+            }
+            updateInfo();
+        });
+
+        // mine.end - завершение, результат в detail
+        document.addEventListener('mine.end', (e) => {
+            const { result } = e.detail;
+            gameOver = 1;
+            const msg = document.getElementById('message');
+            msg.style.display = 'block';
+            msg.textContent = result === 1 ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ';
+            msg.style.color = result === 1 ? 'green' : 'red';
+        });
+
         function init() {
             grid = [];
             minesPlaced = 0;
@@ -201,21 +258,13 @@
             const cell = grid[y][x];
             if (cell.revealed === 1 || cell.flagged === 1) return;
 
-            if (minesPlaced === 0) placeMines(x, y);
-
             moves++;
 
-            if (cell.mine === 1) {
-                revealAllMines();
-                getEl(x, y).classList.add('mine-exploded');
-                getEl(x, y).textContent = '*';
-                endGame(0);
-                return;
+            if (minesPlaced === 0) {
+                dispatchMineEvent('mine.start', { x: x, y: y });
             }
 
-            reveal(x, y);
-            updateInfo();
-            checkWin();
+            dispatchMineEvent('mine.step', { x: x, y: y });
         }
 
         function rightClick(x, y) {
@@ -223,18 +272,8 @@
             const cell = grid[y][x];
             if (cell.revealed === 1) return;
 
-            cell.flagged = cell.flagged === 1 ? 0 : 1;
-            flags += cell.flagged === 1 ? 1 : -1;
-
-            const el = getEl(x, y);
-            if (cell.flagged === 1) {
-                el.classList.add('flagged');
-                el.textContent = 'F';
-            } else {
-                el.classList.remove('flagged');
-                el.textContent = '';
-            }
-            updateInfo();
+            const newFlagged = cell.flagged === 1 ? 0 : 1;
+            dispatchMineEvent('mine.flag', { x: x, y: y, flagged: newFlagged });
         }
 
         function reveal(x, y) {
@@ -281,16 +320,8 @@
                 }
             }
             if (revealed === SIZE * SIZE - MINES) {
-                endGame(1);
+                dispatchMineEvent('mine.end', { result: 1 });
             }
-        }
-
-        function endGame(won) {
-            gameOver = 1;
-            const msg = document.getElementById('message');
-            msg.style.display = 'block';
-            msg.textContent = won === 1 ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ';
-            msg.style.color = won === 1 ? 'green' : 'red';
         }
 
         function updateInfo() {

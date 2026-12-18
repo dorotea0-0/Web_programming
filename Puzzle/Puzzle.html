@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Пазл</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #d7edf1;
+    }
+
+    h1 {
+      text-align: center;
+      margin: 18px 0;
+      font-size: 26px;
+    }
+
+    .wrap {
+      min-height: calc(100vh - 65px);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: linear-gradient(to right, #fff 0 51%, #d7edf1 51% 100%);
+    }
+
+    .left, .right {
+      padding: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #pieces {
+      width: 100%;
+      min-height: 500px;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: center;
+      justify-content: center;
+      gap: 18px 15px;
+    }
+
+    .piece {
+      width: 50px;
+      height: 50px;
+      background-image: url("image.jpg");
+      background-size: 450px 300px;
+      border: 1px solid #bbb;
+      cursor: grab;
+      flex-shrink: 0;
+    }
+
+    .piece:active {
+      cursor: grabbing;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(9, 50px);
+      grid-template-rows: repeat(6, 50px);
+      background: #fff;
+      border-top: 1px solid #aaa;
+      border-left: 1px solid #aaa;
+    }
+
+    .cell {
+      width: 50px;
+      height: 50px;
+      border-right: 1px solid #aaa;
+      border-bottom: 1px solid #aaa;
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    .cell.hover {
+      background: #c5e1e8;
+    }
+
+    .cell .piece {
+      border: none;
+    }
+
+    #msg {
+      text-align: center;
+      font-weight: bold;
+      color: #26734d;
+      min-height: 24px;
+    }
+
+    /* адаптив под мобилки и узкие экраны */
+    @media (max-width: 850px) {
+      .wrap {
+        grid-template-columns: 1fr;
+        background: #fff;
+      }
+      .left {
+        min-height: 330px;
+        padding: 12px;
+      }
+      #pieces {
+        min-height: 300px;
+      }
+      .right {
+        overflow-x: auto;
+        justify-content: flex-start;
+        background: #d7edf1;
+      }
+      #board {
+        margin: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Пазл</h1>
+
+  <div class="wrap">
+    <div class="left">
+      <div id="pieces"></div>
+    </div>
+    <div class="right">
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <p id="msg"></p>
+
+  <script>
+    const piecesBox = document.getElementById('pieces');
+    const board = document.getElementById('board');
+    const msg = document.getElementById('msg');
+
+    // параметры сетки (9x6 = 54 куска под картинку 450x300)
+    const cols = 9;
+    const rows = 6;
+    const size = 50;
+    const total = cols * rows;
+
+    let currentPiece = null;
+
+    function init() {
+      // перемешиваем индексы кусочков
+      let arr = [];
+      for (let i = 0; i < total; i++) {
+        arr.push(i);
+      }
+      arr.sort(() => Math.random() - 0.5);
+
+      // создаем сами пазлы и вырезаем нужный кусок картинки через backgroundPosition
+      for (let i = 0; i < arr.length; i++) {
+        const num = arr[i];
+        const piece = document.createElement('div');
+        piece.className = 'piece';
+        piece.draggable = true;
+        piece.dataset.id = num;
+
+        const x = (num % cols) * size;
+        const y = Math.floor(num / cols) * size;
+        piece.style.backgroundPosition = `-${x}px -${y}px`;
+
+        piece.addEventListener('dragstart', function() {
+          currentPiece = this;
+        });
+
+        piecesBox.appendChild(piece);
+      }
+
+      // делаем пустое поле для сборки
+      for (let i = 0; i < total; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+
+        cell.addEventListener('dragover', function(e) {
+          e.preventDefault();
+          this.classList.add('hover');
+        });
+
+        cell.addEventListener('dragleave', function() {
+          this.classList.remove('hover');
+        });
+
+        cell.addEventListener('drop', function(e) {
+          e.preventDefault();
+          this.classList.remove('hover');
+          if (!currentPiece) return;
+
+          // если ячейка уже занята, кидаем старый кусок обратно влево
+          if (this.children.length > 0) {
+            piecesBox.appendChild(this.children[0]);
+          }
+
+          this.appendChild(currentPiece);
+          currentPiece = null;
+          checkWin();
+        });
+
+        board.appendChild(cell);
+      }
+    }
+
+    // проверяем, все ли куски стоят на своих местах
+    function checkWin() {
+      const cells = board.querySelectorAll('.cell');
+      for (let i = 0; i < cells.length; i++) {
+        const item = cells[i].firstChild;
+        if (!item || +item.dataset.id !== i) {
+          return;
+        }
+      }
+      msg.textContent = 'Поздравляем! Пазл собран!';
+    }
+
+    init();
+  </script>
+</body>
+</html>
